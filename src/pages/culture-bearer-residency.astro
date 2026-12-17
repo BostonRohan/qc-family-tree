@@ -1,6 +1,9 @@
 ---
-export const prerender = true;
+export const prerender = false;
 
+import { residencyPageDefaults } from "@/lib/residency-page-content";
+import type { PublishedResidencyCohort, ResidencySchedule, ResidencyTheme } from "@/lib/residency-cohort-migration";
+import { Check } from "@lucide/astro";
 import { defineQuery } from "groq";
 import { sanityClient } from "sanity:client";
 import Layout from "@/layouts/Layout.astro";
@@ -12,110 +15,264 @@ import headerImage from "@/assets/culture-bearer-residency/culture_bearer_reside
 import mixedMetaphorsImage from "@/assets/mixed_metaphors_header.jpeg";
 import residencyImage1 from "@/assets/culture-bearer-residency/cb_residency_1.jpg";
 import residencyImage3 from "@/assets/culture-bearer-residency/cb_residency_3.jpg";
-import residencyImage4 from "@/assets/culture-bearer-residency/cb_residency_4.jpg";
+import mixedMetaphorsImage from "@/assets/mixed_metaphors_header.jpeg";
 import residencyImage5 from "@/assets/culture-bearer-residency/cb_residency_5.jpg";
 import residencyImage6 from "@/assets/culture-bearer-residency/cb_residency_6.jpg";
 
-type Cohort = {
-  title?: string;
-  applicationOpening?: string;
-  applicationClosing?: string;
-  residencyDates?: string;
-  showcaseDates?: string;
-  applicationUrl?: string;
-  additionalInformationUrl?: string;
-  applicationButtonLabel?: string;
-  additionalInformationButtonLabel?: string;
+type CohortPanel = Omit<PublishedResidencyCohort, "_id" | "enabled"> & { title: string };
+type ResidencyContent = Omit<typeof residencyPageDefaults, "themes" | "organizationUrl"> & {
+  themes: ResidencyTheme[];
+  organizationUrl: string | null;
+  migratedCohortIds?: string[];
 };
 
 const CULTURE_BEARER_QUERY = defineQuery(`{
-  "cohort": *[_type == "cultureBearerCohort" && enabled == true && defined(title) && defined(residencyDates) && defined(showcaseDates)] | order(_updatedAt desc)[0] {
-    title, applicationOpening, applicationClosing, residencyDates, showcaseDates,
+  "page": *[_type == "cultureBearerResidencyPage" && _id == "cultureBearerResidencyPage"][0] {
+    title, tagline, intro, themesHeading, themes, migratedCohortIds, welcomeHeading, welcomeDescription,
+    welcomeCriteria, commitmentsHeading, commitments, benefitsHeading, benefitsDescription, benefits, goalsHeading, goals,
+    organizationHeading, organizationIntro, organizationName, organizationUrl, organizationSummary,
+    organizationDetails, galleryHeading, galleryDescription
+  },
+  "cohorts": *[_type == "cultureBearerCohort" && enabled == true && defined(title) && defined(residencyDates) && defined(showcaseDates)] | order(_updatedAt desc) {
+    _id, title, applicationOpening, applicationClosing, residencyDates, showcaseDates,
     applicationUrl, additionalInformationUrl, applicationButtonLabel, additionalInformationButtonLabel
   }
 }`);
 
+type ResidencyData = {
+  cohorts: (PublishedResidencyCohort & { title: string })[];
+  page: Partial<ResidencyContent> | null;
+};
+
+Astro.response.headers.set("Cache-Control", "no-store");
+
 const data = await sanityClient
-  .fetch<{ cohort?: Cohort | null }>(CULTURE_BEARER_QUERY)
-  .catch(() => ({ cohort: null }));
-const cohort = data.cohort ?? null;
+  .withConfig({ useCdn: false, perspective: "published" })
+  .fetch<ResidencyData>(CULTURE_BEARER_QUERY)
+  .catch(() => ({ cohorts: [], page: null }));
+const content: ResidencyContent = {
+  ...residencyPageDefaults,
+  ...data.page,
+  organizationUrl: data.page ? data.page.organizationUrl ?? null : residencyPageDefaults.organizationUrl,
+};
+for (const field of Object.keys(residencyPageDefaults) as (keyof typeof residencyPageDefaults)[]) {
+  if (field !== "organizationUrl" && content[field] == null) {
+    Object.assign(content, { [field]: residencyPageDefaults[field] });
+  }
+}
 const externalLinkProps = { target: "_blank", rel: "noreferrer noopener" };
 
-const welcomeCriteria = [
-  ["Artists with purpose", "Artists who want their creative practice to move people and shape a more just world."],
-  ["Community-minded", "People who see culture as a way to build connection, care, and collective power."],
-  ["Rooted in place", "Creators based in or around Charlotte who are invested in the communities that make this place home."],
-  ["Ready to experiment", "Artists who are curious, collaborative, and open to trying something new."],
-];
+function getThemeApplicationUrl(theme: ResidencyTheme) {
+  return theme.applicationStatus === "closed" ? undefined : theme.applicationUrl;
+}
 
-const benefits = [
-  ["Space to create", "Dedicated time and space to focus on your creative practice."],
-  ["A supportive cohort", "A circle of artists and cultural workers to learn and grow alongside."],
-  ["Resources and guidance", "Stipend, mentorship, and practical support to help your work take shape."],
-  ["A public showcase", "A chance to share your work and invite the community into your process."],
-];
+const migratedCohortIds = new Set([
+  ...(content.migratedCohortIds ?? []),
+  ...content.themes.map((theme) => theme.migratedCohortId),
+]);
+const legacyCohort = data.cohorts.find(({ _id }) => !migratedCohortIds.has(_id)) ?? null;
+const selectedTheme = content.themes.find((theme) => theme.featured);
+const openTheme = content.themes.find((theme) => theme.applicationStatus === "open" && theme.applicationUrl)
+  ?? content.themes.find(getThemeApplicationUrl);
+const featuredTheme = selectedTheme ?? openTheme ?? content.themes.find((theme) => theme.applicationStatus === "closed");
 
-const goals = [
-  ["Build Community", "Create meaningful relationships and shared experiences across difference."],
-  ["Celebrate Culture", "Honor the stories, traditions, and creative practices that make our communities whole."],
-  ["Explore Justice", "Ask brave questions and imagine a more equitable future through art."],
-  ["Support Innovation", "Give artists room to test ideas, take risks, and make something new."],
-];
+const featuredCohort: CohortPanel | null = featuredTheme
+  ? {
+    ...featuredTheme.schedule,
+    title: featuredTheme.season,
+    applicationUrl: getThemeApplicationUrl(featuredTheme),
+    applicationButtonLabel: featuredTheme.applicationButtonLabel || `Apply for ${featuredTheme.season}`,
+    additionalInformationUrl: featuredTheme.additionalInformationUrl,
+    additionalInformationButtonLabel: featuredTheme.additionalInformationButtonLabel,
+  }
+  : null;
+const cohortPanels = [featuredCohort, legacyCohort].filter((cohort) => cohort !== null);
+const heroTheme = featuredCohort?.applicationUrl ? featuredTheme : openTheme;
+const heroApplicationUrl = heroTheme ? getThemeApplicationUrl(heroTheme) : legacyCohort?.applicationUrl;
+const heroApplicationLabel = heroTheme
+  ? heroTheme.applicationButtonLabel || `Apply for ${heroTheme.season}`
+  : legacyCohort?.applicationButtonLabel || "Apply";
+const heroInformation = heroTheme ?? (heroApplicationUrl ? legacyCohort : featuredCohort ?? legacyCohort);
+
+function getScheduleDates(schedule: ResidencySchedule | null | undefined) {
+  return [
+    ["Applications open", schedule?.applicationOpening],
+    ["Applications close", schedule?.applicationClosing],
+    ["Residency", schedule?.residencyDates],
+    ["Showcase", schedule?.showcaseDates],
+  ].filter(([, date]) => date);
+}
+
 ---
 
 <Layout
-  title="Culture Bearer Residency"
-  description="Giving artists the space and opportunity to create with purpose."
+  title={content.title}
+  description={content.tagline}
   slug="culture-bearer-residency"
 >
   <Header
-    title="Culture Bearer Residency"
-    tagline="Giving artists the space and opportunity to create with purpose."
+    title={content.title}
+    tagline={content.tagline}
     image={headerImage}
     imageAlt="Artists gathered together in community"
     overlayClassName="bg-gradient-to-t from-black/80 via-black/55 to-black/35"
-    primaryCta={cohort?.applicationUrl ? { label: cohort.applicationButtonLabel || "Apply", href: cohort.applicationUrl, ...externalLinkProps } : undefined}
-    secondaryCta={cohort?.additionalInformationUrl ? { label: cohort.additionalInformationButtonLabel || "Additional info", href: cohort.additionalInformationUrl, ...externalLinkProps } : undefined}
+    primaryCta={heroApplicationUrl ? { label: heroApplicationLabel, href: heroApplicationUrl, ...externalLinkProps } : undefined}
+    secondaryCta={heroInformation?.additionalInformationUrl ? { label: heroInformation.additionalInformationButtonLabel || "Additional info", href: heroInformation.additionalInformationUrl, ...externalLinkProps } : undefined}
   />
 
   <main class="space-y-8 pt-8 lg:space-y-16 lg:pt-16">
     <section class="mx-auto max-w-4xl space-y-5 px-4 text-center">
-      <p>The Culture Bearer Residency program uses art as a tool to explore community issues while fostering connection and celebrating authentic cultural expression.</p>
-      <p>During ten weeks at QC Family Tree, artists receive studio space, mentorship, community partnerships, and the opportunity to develop new work while engaging with neighbors throughout Charlotte. We welcome two cohorts each year, in the Spring and Fall.</p>
+      {content.intro.map((paragraph) => <p>{paragraph}</p>)}
     </section>
 
-    {cohort && (
-      <section class="mx-4 rounded-3xl bg-accent px-6 py-10 text-accent-foreground sm:px-10 lg:mx-auto lg:max-w-5xl lg:px-16">
-        <div class="mx-auto max-w-3xl space-y-6 text-center">
-          <h2 class="text-3xl sm:text-4xl">{cohort.title}</h2>
-          <div class="mx-auto grid max-w-3xl gap-3 text-left sm:grid-cols-2">
-            {cohort.applicationOpening && <div class="rounded-2xl bg-accent-foreground/10 p-5"><p class="mb-2 text-xs font-semibold uppercase tracking-wider text-secondary">Applications open</p><p>{cohort.applicationOpening}</p></div>}
-            {cohort.applicationClosing && <div class="rounded-2xl bg-accent-foreground/10 p-5"><p class="mb-2 text-xs font-semibold uppercase tracking-wider text-secondary">Applications close</p><p>{cohort.applicationClosing}</p></div>}
-            <div class="rounded-2xl bg-accent-foreground/10 p-5"><p class="mb-2 text-xs font-semibold uppercase tracking-wider text-secondary">Residency</p><p>{cohort.residencyDates}</p></div>
-            <div class="rounded-2xl bg-accent-foreground/10 p-5"><p class="mb-2 text-xs font-semibold uppercase tracking-wider text-secondary">Showcase</p><p>{cohort.showcaseDates}</p></div>
+    {cohortPanels.map((cohort) => {
+      const cohortDates = getScheduleDates(cohort);
+      return (
+        <section class="mx-4 rounded-3xl bg-accent px-6 py-10 text-accent-foreground sm:px-10 lg:mx-auto lg:max-w-5xl lg:px-16">
+          <div class="mx-auto max-w-3xl space-y-6 text-center">
+            <h2 class="text-3xl sm:text-4xl">{cohort.title}</h2>
+            {cohortDates.length > 0 && (
+              <dl class="mx-auto grid max-w-3xl gap-3 text-left sm:grid-cols-2">
+                {cohortDates.map(([label, date]) => (
+                  <div class="rounded-2xl bg-accent-foreground/10 p-5">
+                    <dt class="mb-2 text-xs font-semibold uppercase tracking-wider text-secondary">{label}</dt>
+                    <dd>{date}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+            <div class="flex flex-wrap justify-center gap-3">
+              {cohort.applicationUrl && <Link href={cohort.applicationUrl} target="_blank" rel="noreferrer noopener" variant="secondary" className="rounded-xl">{cohort.applicationButtonLabel || "Apply"}</Link>}
+              {cohort.additionalInformationUrl && <Link href={cohort.additionalInformationUrl} target="_blank" rel="noreferrer noopener" variant="outline" className="rounded-xl">{cohort.additionalInformationButtonLabel || "Additional info"}</Link>}
+            </div>
           </div>
-          <div class="flex flex-wrap justify-center gap-3">
-            {cohort.applicationUrl && <Link href={cohort.applicationUrl} target="_blank" rel="noreferrer noopener" className="rounded-xl">{cohort.applicationButtonLabel || "Apply"}</Link>}
-            {cohort.additionalInformationUrl && <Link href={cohort.additionalInformationUrl} target="_blank" rel="noreferrer noopener" variant="outline" className="rounded-xl">{cohort.additionalInformationButtonLabel || "Additional info"}</Link>}
-          </div>
-        </div>
-      </section>
-    )}
+        </section>
+      );
+    })}
 
-    <section class="mx-auto max-w-6xl space-y-8 px-4">
-      <div class="mx-auto max-w-3xl space-y-3 text-center"><h2 class="text-3xl sm:text-4xl">We welcome artists who…</h2><p>Work in visual art, textiles, photography, installation, writing, performance, sound, or interdisciplinary practice.</p></div>
-      <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{welcomeCriteria.map(([title, text]) => <article class="rounded-2xl border border-border bg-muted p-6"><h3 class="mb-2 text-xl">{title}</h3><p class="text-base">{text}</p></article>)}</div>
+    {content.themes.length > 0 && <section class="mx-auto max-w-6xl space-y-6 px-4">
+      <h2 class="text-center text-3xl sm:text-4xl">{content.themesHeading}</h2>
+      <div class="grid gap-4 sm:grid-cols-2">
+        {content.themes.map((theme) => {
+          const inCohortPanel = theme === featuredTheme;
+          const applicationUrl = inCohortPanel ? undefined : getThemeApplicationUrl(theme);
+          const dates = inCohortPanel ? [] : getScheduleDates(theme.schedule);
+          return (
+            <article class="space-y-2 rounded-2xl border border-border p-6">
+              <p class="text-sm font-semibold text-muted-foreground">{theme.season}</p>
+              <h3 class="text-2xl">{theme.title}</h3>
+              <p>{theme.description}</p>
+              {dates.length > 0 && (
+                <dl class="space-y-2 pt-2 text-sm">
+                  {dates.map(([label, date]) => (
+                    <div>
+                      <dt class="font-semibold">{label}</dt>
+                      <dd>{date}</dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+              {applicationUrl && (
+                <Link href={applicationUrl} {...externalLinkProps} variant="secondary" className="mt-3 rounded-xl">
+                  {theme.applicationButtonLabel || `Apply for ${theme.season}`}
+                </Link>
+              )}
+              {!inCohortPanel && theme.additionalInformationUrl && (
+                <Link href={theme.additionalInformationUrl} {...externalLinkProps} variant="outline" className="mt-3 rounded-xl">
+                  {theme.additionalInformationButtonLabel || "Additional info"}
+                </Link>
+              )}
+            </article>
+          );
+        })}
+      </div>
+    </section>}
+
+    <section class="mx-auto max-w-6xl px-4" aria-labelledby="residency-welcome">
+      <div class="grid gap-6 rounded-3xl bg-muted p-6 sm:p-10 lg:grid-cols-[2fr_3fr] lg:gap-12">
+        <div class="space-y-4">
+          <h2 id="residency-welcome" class="text-3xl sm:text-4xl">{content.welcomeHeading}</h2>
+          <p>{content.welcomeDescription}</p>
+          <p class="text-base">Before applying, read <a href="/about/#mission" class="text-primary underline underline-offset-4">QC Family Tree’s mission, vision, and values</a>. They guide the application questions and how we review applications.</p>
+        </div>
+        <ul class="space-y-3" role="list">
+          {content.welcomeCriteria.map(({ title, description }) => (
+            <li class="flex items-start gap-4 rounded-2xl border border-border bg-background p-4 sm:p-5">
+              <span class="grid size-9 shrink-0 place-items-center rounded-full bg-accent text-accent-foreground">
+                <Check class="size-4" aria-hidden="true" />
+              </span>
+              <div>
+                <h3 class="mb-1 text-xl">{title}</h3>
+                <p class="text-base">{description}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </div>
     </section>
 
     <section class="bg-accent px-4 py-12 text-accent-foreground lg:py-16">
-      <div class="mx-auto max-w-6xl space-y-8"><div class="mx-auto max-w-3xl space-y-3 text-center"><p class="text-sm font-semibold uppercase tracking-[0.2em] text-secondary">A season of support</p><h2 class="text-3xl sm:text-4xl">Culture Bearers Receive</h2><p>Support designed to make room for deep, purposeful creative work.</p></div><div class="mx-auto grid max-w-4xl gap-x-10 sm:grid-cols-2">{benefits.map(([title, text], index) => <article class="flex gap-4 border-t border-accent-foreground/30 py-5"><span class="font-ubuntu text-3xl text-secondary">0{index + 1}</span><div><h3 class="mb-1 text-xl">{title}</h3><p class="text-base opacity-90">{text}</p></div></article>)}</div></div>
+      <div class="mx-auto max-w-5xl space-y-8">
+        <div class="space-y-3 text-center">
+          <h2 class="text-3xl sm:text-4xl">{content.galleryHeading}</h2>
+          <p class="mx-auto max-w-2xl">{content.galleryDescription}</p>
+        </div>
+        <PhotoCarousel
+          images={[
+            { src: residencyImage1.src, alt: "Culture Bearer Residency participants gathered together" },
+            { src: residencyImage3.src, alt: "Community members participating in a residency activity" },
+            { src: residencyImage5.src, alt: "Culture Bearer Residency gathering" },
+            { src: residencyImage6.src, alt: "Participants connecting through art and culture" },
+          ]}
+          arrowClassName="cursor-pointer border-white bg-white text-accent hover:bg-white/90 hover:text-accent disabled:cursor-not-allowed"
+          client:load
+        />
+      </div>
     </section>
 
-    <section class="mx-auto max-w-6xl space-y-8 px-4"><div class="mx-auto max-w-3xl space-y-3 text-center"><h2 class="text-3xl sm:text-4xl">This residency is designed to</h2></div><div class="grid gap-4 sm:grid-cols-2">{goals.map(([title, text], index) => <article class="rounded-2xl border border-border p-6"><span class="text-sm font-semibold text-secondary">0{index + 1}</span><h3 class="mt-2 text-2xl">{title}</h3><p>{text}</p></article>)}</div></section>
+    <section class="mx-auto max-w-6xl space-y-6 px-4">
+      <h2 class="text-center text-3xl sm:text-4xl">{content.commitmentsHeading}</h2>
+      <dl class="mx-auto max-w-4xl divide-y divide-border border-y border-border">
+        {content.commitments.map(({ title, description }) => (
+          <div class="grid gap-1 py-4 sm:grid-cols-[12rem_1fr] sm:gap-5">
+            <dt class="text-xl font-semibold">{title}</dt>
+            <dd>{description}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
 
-    <section class="mx-auto grid max-w-6xl items-center gap-8 px-4 lg:grid-cols-2"><div class="space-y-5"><h2 class="text-3xl sm:text-4xl">Culture Bearer Organization-in-Residence</h2><p>Each summer, QC Family Tree opens our doors to support a cultural organization in need of space. <a href="https://www.instagram.com/mixedmetaphorsclt/" target="_blank" rel="noreferrer noopener" class="text-primary underline underline-offset-4 hover:opacity-80">Mixed Metaphors Productions</a>, an immersive theater production company, was in residency for Summer 2026.</p><p>Mixed Metaphors Productions disrupts narratives of erasure through immersive theatre, art installation, and new oral histories in Charlotte, NC.</p><p>They work to challenge Charlotte’s past, celebrate Charlotte’s present, and imagine a future where every Charlottean is valued.</p></div><img src={mixedMetaphorsImage.src} width={mixedMetaphorsImage.width} height={mixedMetaphorsImage.height} alt="Mixed Metaphors Productions artists gathered together in community" class="aspect-[4/3] w-full rounded-3xl object-cover" loading="lazy" /></section>
+    <section class="bg-accent px-4 py-12 text-accent-foreground lg:py-16">
+      <div class="mx-auto max-w-6xl space-y-8">
+        <h2 class="text-center text-3xl sm:text-4xl">{content.benefitsHeading}</h2>
+        <p class="mx-auto max-w-2xl text-center">{content.benefitsDescription}</p>
+        <div class="mx-auto grid max-w-4xl gap-x-10 sm:grid-cols-2">
+          {content.benefits.map(({ title, description }) => (
+            <article class="border-t border-accent-foreground/30 py-5">
+              <h3 class="mb-1 text-xl">{title}</h3>
+              <p class="text-base opacity-90">{description}</p>
+            </article>
+          ))}
+        </div>
+      </div>
+    </section>
 
-    <section class="bg-accent px-4 py-12 text-accent-foreground lg:py-16"><div class="mx-auto max-w-5xl space-y-8"><div class="space-y-3 text-center"><h2 class="text-3xl sm:text-4xl">Making space for culture</h2><p class="mx-auto max-w-2xl">A residency is a season of attention, experimentation, and shared possibility.</p></div><PhotoCarousel images={[{ src: residencyImage1.src, alt: "Culture Bearer Residency participants gathered together" }, { src: residencyImage3.src, alt: "Community members participating in a residency activity" }, { src: residencyImage5.src, alt: "Culture Bearer Residency gathering" }, { src: residencyImage6.src, alt: "Participants connecting through art and culture" }]} arrowClassName="cursor-pointer border-white/80 bg-black/40 text-white transition-colors hover:bg-black/60 sm:bg-transparent sm:hover:bg-white/20 disabled:cursor-not-allowed" client:load /></div></section>
+    <section class="mx-auto max-w-6xl space-y-8 px-4"><div class="mx-auto max-w-3xl space-y-3 text-center"><h2 class="text-3xl sm:text-4xl">{content.goalsHeading}</h2></div><div class="grid gap-4 sm:grid-cols-2">{content.goals.map(({ title, description }, index) => <article class="rounded-2xl border border-border p-6"><span class="text-sm font-semibold text-secondary">0{index + 1}</span><h3 class="mt-2 text-2xl">{title}</h3><p>{description}</p></article>)}</div></section>
+
+    <section class="mx-auto grid max-w-6xl items-center gap-8 px-4 lg:grid-cols-2">
+      <div class="space-y-5">
+        <h2 class="text-3xl sm:text-4xl">{content.organizationHeading}</h2>
+        <p>{content.organizationIntro}</p>
+        <p>
+          {content.organizationUrl ? (
+            <a href={content.organizationUrl} {...externalLinkProps} class="text-primary underline underline-offset-4 hover:opacity-80">{content.organizationName}</a>
+          ) : content.organizationName}
+          {" — "}{content.organizationSummary}
+        </p>
+        {content.organizationDetails.map((paragraph) => <p>{paragraph}</p>)}
+      </div>
+      <img src={mixedMetaphorsImage.src} width={mixedMetaphorsImage.width} height={mixedMetaphorsImage.height} alt="Mixed Metaphors Productions artists gathered together in community" class="aspect-[4/3] w-full rounded-3xl object-cover" loading="lazy" />
+    </section>
 
     <EmailSignup />
   </main>

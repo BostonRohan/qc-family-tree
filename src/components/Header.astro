@@ -39,6 +39,8 @@ const {
   logoClassName = "",
   overlayClassName = "bg-black/30",
 } = Astro.props as Props;
+
+const ctaClassName = "h-auto min-h-10 w-full max-w-64 whitespace-normal rounded-2xl px-6 py-2 text-center";
 ---
 
 <section
@@ -75,11 +77,12 @@ const {
         {tagline && <p class="font-ubuntu text-xl font-bold text-secondary drop-shadow-lg sm:text-2xl">{tagline}</p>}
         {subline && <p class="max-w-2xl text-lg leading-relaxed text-white/85 sm:text-xl">{subline}</p>}
         {(primaryCta || secondaryCta) && (
-          <div class="flex flex-wrap justify-center gap-3 lg:justify-start">
+          <div class="flex w-full flex-wrap justify-center gap-3 lg:justify-start">
             {primaryCta && (
               <Link
                 size="lg"
-                className="rounded-2xl px-8"
+                variant="secondary"
+                className={ctaClassName}
                 href={primaryCta.href}
                 target={primaryCta.target}
                 rel={primaryCta.rel}
@@ -91,7 +94,7 @@ const {
               <Link
                 size="lg"
                 variant="outline"
-                className="rounded-2xl px-8"
+                className={ctaClassName}
                 href={secondaryCta.href}
                 target={secondaryCta.target}
                 rel={secondaryCta.rel}

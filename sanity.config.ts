@@ -22,6 +22,9 @@ export default defineConfig({
                 .schemaType("featuredSection")
                 .documentId("featuredSection"),
             ),
+            S.listItem().title("Culture Bearer Residency Page").id("cultureBearerResidencyPage").child(
+              S.document().schemaType("cultureBearerResidencyPage").documentId("cultureBearerResidencyPage"),
+            ),
             S.listItem().title("Culture Bearer Next Cohort").id("cultureBearerCohort").child(
               S.document().schemaType("cultureBearerCohort").documentId("cultureBearerCohort"),
             ),

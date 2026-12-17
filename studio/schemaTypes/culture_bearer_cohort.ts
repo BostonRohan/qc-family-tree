@@ -1,9 +1,20 @@
-import { defineField, defineType } from "sanity";
+import { defineField, defineType, getPublishedId } from "sanity";
+import { RETIRED_COHORT_MESSAGE, RETIRED_COHORT_QUERY } from "@/lib/residency-cohort-migration";
+import { NextCohortInput } from "../components/NextCohortInput";
 
 export const cultureBearerCohortType = defineType({
   name: "cultureBearerCohort",
   title: "Culture Bearer Next Cohort",
   type: "document",
+  components: { input: NextCohortInput },
+  validation: (rule) => rule.custom(async (_, context) => {
+    const id = context.document?._id;
+    if (!id) return true;
+    const retired = await context.getClient({ apiVersion: "2025-08-08" })
+      .withConfig({ useCdn: false, perspective: "published" })
+      .fetch<boolean>(RETIRED_COHORT_QUERY, { id: getPublishedId(id) });
+    return retired ? RETIRED_COHORT_MESSAGE : true;
+  }),
   fields: [
     defineField({ name: "enabled", title: "Show next cohort", type: "boolean", initialValue: false }),
     defineField({ name: "title", title: "Application title", type: "string", validation: (rule) => rule.required() }),
