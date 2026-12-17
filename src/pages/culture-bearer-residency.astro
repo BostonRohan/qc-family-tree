@@ -1,5 +1,5 @@
 ---
-export const prerender = false;
+export const prerender = true;
 
 import { residencyPageDefaults } from "@/lib/residency-page-content";
 import { getThemeApplicationUrl, type PublishedResidencyCohort, type ResidencySchedule, type ResidencyTheme } from "@/lib/residency-cohort-migration";
@@ -42,8 +42,6 @@ type ResidencyData = {
   cohorts: (PublishedResidencyCohort & { title: string })[];
   page: Partial<ResidencyContent> | null;
 };
-
-Astro.response.headers.set("Cache-Control", "no-store");
 
 const data = await sanityClient
   .withConfig({ useCdn: false, perspective: "published" })
