@@ -1,5 +1,7 @@
 import { defineArrayMember, defineField, defineType } from "sanity";
+import { hasValidMigrationHistory, PUBLISHED_MIGRATION_IDS_QUERY, type MigrationHistory } from "@/lib/residency-cohort-migration";
 import { residencyPageDefaults } from "@/lib/residency-page-content";
+import { ResidencyPageInput } from "../components/ResidencyPageInput";
 import { ResidencyThemeInput } from "../components/ResidencyThemeInput";
 
 const cardFields = [
@@ -14,6 +16,15 @@ export const cultureBearerResidencyPageType = defineType({
   name: "cultureBearerResidencyPage",
   title: "Culture Bearer Residency Page",
   type: "document",
+  components: { input: ResidencyPageInput },
+  validation: (rule) => rule.custom(async (draft, context) => {
+    if (!draft) return true;
+    const publishedIds = await context.getClient({ apiVersion: "2025-08-08" })
+      .withConfig({ useCdn: false, perspective: "published" })
+      .fetch<string[]>(PUBLISHED_MIGRATION_IDS_QUERY);
+    return hasValidMigrationHistory(draft as MigrationHistory, publishedIds)
+      || "Wait for Studio to sync the cohort migration history before publishing.";
+  }),
   groups: [
     { name: "overview", title: "Overview", default: true },
     { name: "themes", title: "Seasonal Themes" },

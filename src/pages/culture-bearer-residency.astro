@@ -2,7 +2,7 @@
 export const prerender = false;
 
 import { residencyPageDefaults } from "@/lib/residency-page-content";
-import type { PublishedResidencyCohort, ResidencySchedule, ResidencyTheme } from "@/lib/residency-cohort-migration";
+import { getThemeApplicationUrl, type PublishedResidencyCohort, type ResidencySchedule, type ResidencyTheme } from "@/lib/residency-cohort-migration";
 import { Check } from "@lucide/astro";
 import { defineQuery } from "groq";
 import { sanityClient } from "sanity:client";
@@ -61,18 +61,13 @@ for (const field of Object.keys(residencyPageDefaults) as (keyof typeof residenc
 }
 const externalLinkProps = { target: "_blank", rel: "noreferrer noopener" };
 
-function getThemeApplicationUrl(theme: ResidencyTheme) {
-  return theme.applicationStatus === "closed" ? undefined : theme.applicationUrl;
-}
-
 const migratedCohortIds = new Set([
   ...(content.migratedCohortIds ?? []),
   ...content.themes.map((theme) => theme.migratedCohortId),
 ]);
 const legacyCohort = data.cohorts.find(({ _id }) => !migratedCohortIds.has(_id)) ?? null;
 const selectedTheme = content.themes.find((theme) => theme.featured);
-const openTheme = content.themes.find((theme) => theme.applicationStatus === "open" && theme.applicationUrl)
-  ?? content.themes.find(getThemeApplicationUrl);
+const openTheme = content.themes.find(getThemeApplicationUrl);
 const featuredTheme = selectedTheme ?? openTheme ?? content.themes.find((theme) => theme.applicationStatus === "closed");
 
 const featuredCohort: CohortPanel | null = featuredTheme

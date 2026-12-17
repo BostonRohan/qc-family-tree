@@ -29,6 +29,22 @@ export type ResidencyTheme = ApplicationLinks & {
   migratedCohortId?: string;
 };
 
+export function getThemeApplicationUrl(theme: ResidencyTheme) {
+  return theme.applicationStatus === "open" ? theme.applicationUrl : undefined;
+}
+
+export type MigrationHistory = {
+  migratedCohortIds?: string[];
+  themes?: Pick<ResidencyTheme, "migratedCohortId">[];
+};
+
+export function hasValidMigrationHistory(draft: MigrationHistory, publishedIds: string[]) {
+  const recordedIds = draft.migratedCohortIds ?? [];
+  const themeIds = new Set(draft.themes?.map((theme) => theme.migratedCohortId));
+  return publishedIds.every((id) => recordedIds.includes(id) || themeIds.has(id))
+    && recordedIds.every((id) => publishedIds.includes(id) || themeIds.has(id));
+}
+
 export function getCohortImport(cohort: PublishedResidencyCohort, theme: Partial<ResidencyTheme>) {
   if (theme.migratedCohortId) return null;
 
@@ -60,6 +76,10 @@ export type ResidencyThemeDraft = Partial<ResidencyTheme> & {
 };
 
 export const RESIDENCY_PAGE_DOCUMENT = '*[_id == "cultureBearerResidencyPage"]';
+export const PUBLISHED_MIGRATION_IDS_QUERY = `array::unique(array::compact(
+  coalesce(${RESIDENCY_PAGE_DOCUMENT}[0].migratedCohortIds, []) +
+  coalesce(${RESIDENCY_PAGE_DOCUMENT}[0].themes[].migratedCohortId, [])
+))`;
 export const RETIRED_COHORT_QUERY = `count(${RESIDENCY_PAGE_DOCUMENT}[
   $id in coalesce(migratedCohortIds, []) || count(themes[migratedCohortId == $id]) > 0
 ]) > 0`;
@@ -67,7 +87,7 @@ export const RETIRED_COHORT_MESSAGE = "This cohort has been migrated. Manage fut
 
 const DRAFT_INPUT = `*[_id == $id][0]{
   _rev, "theme": themes[_key == $key][0],
-  "migratedIds": array::compact(coalesce(migratedCohortIds, []) + coalesce(themes[].migratedCohortId, []))
+  "hasImportedTheme": count(themes[migratedCohortId == $sourceId]) > 0
 }`;
 
 const PUBLISHED_SOURCE = `*[_id == $id && _type == "cultureBearerCohort"][0]{
@@ -81,20 +101,20 @@ export async function importPublishedCohort(
   themeKey: string,
   sourceId: string,
 ) {
-  const [draft, source] = await Promise.all([
+  const publishedClient = client.withConfig({ useCdn: false, perspective: "published" });
+  const [draft, source, publishedIds] = await Promise.all([
     client.withConfig({ useCdn: false, perspective: "raw" }).fetch<{
       _rev: string;
       theme: ResidencyThemeDraft | null;
-      migratedIds: string[];
+      hasImportedTheme: boolean;
     } | null>(DRAFT_INPUT, { id: draftId, key: themeKey, sourceId }),
-    client.withConfig({ useCdn: false, perspective: "published" }).fetch<PublishedResidencyCohort | null>(
-      PUBLISHED_SOURCE, { id: sourceId },
-    ),
+    publishedClient.fetch<PublishedResidencyCohort | null>(PUBLISHED_SOURCE, { id: sourceId }),
+    publishedClient.fetch<string[]>(PUBLISHED_MIGRATION_IDS_QUERY),
   ]);
   if (!draft?.theme || draft.theme.cohortToImport?._ref !== sourceId) {
     return "Wait for Studio to finish saving your cohort selection, then try again.";
   }
-  if (draft.migratedIds.includes(sourceId) || draft.theme.migratedCohortId) {
+  if (draft.hasImportedTheme || publishedIds.includes(sourceId) || draft.theme.migratedCohortId) {
     return "This season or source cohort has already been imported.";
   }
   if (!source) {
@@ -107,7 +127,7 @@ export async function importPublishedCohort(
   const fields = Object.fromEntries(Object.entries(migration).map(([key, value]) => [`${path}.${key}`, value]));
   await client.patch(draftId)
     .ifRevisionId(draft._rev)
-    .set({ ...fields, migratedCohortIds: [...new Set([...draft.migratedIds, sourceId])] })
+    .set({ ...fields, migratedCohortIds: publishedIds })
     .unset([`${path}.cohortToImport`])
     .commit();
 }
