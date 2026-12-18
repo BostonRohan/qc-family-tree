@@ -1,0 +1,68 @@
+export const residencyPageDefaults = {
+  title: "Culture Bearer Residency",
+  tagline: "Giving artists the space and opportunity to create with purpose.",
+  themesHeading: "2027 residency themes",
+  welcomeHeading: "We welcome artists who…",
+  welcomeDescription: "Work in visual art, textiles, photography, installation, writing, performance, sound, or interdisciplinary practice.",
+  commitmentsHeading: "What residents commit to",
+  benefitsHeading: "What residents receive",
+  benefitsDescription: "Support designed to make room for deep, purposeful creative work, including a public showcase where you can share your work with the community.",
+  goalsHeading: "This residency is designed to",
+  organizationHeading: "Culture Bearer Organization-in-Residence",
+  organizationIntro: "Each summer, QC Family Tree opens our doors to support a cultural organization in need of space.",
+  organizationName: "Mixed Metaphors Productions",
+  organizationUrl: "https://www.instagram.com/mixedmetaphorsclt/",
+  organizationSummary: "An immersive theater production company in residence during Summer 2026.",
+  galleryHeading: "Making space for culture",
+  galleryDescription: "A residency is a season of attention, experimentation, and shared possibility.",
+  intro: [
+    "The Culture Bearer Residency program uses art as a tool to explore community issues while fostering connection and celebrating authentic cultural expression.",
+    "During this ten-week, in-person residency in Charlotte, artists develop new work, connect with neighbors in Enderly Park and along the Freedom-Wilkinson Corridor, and share their work at a public showcase. We welcome two cohorts each year, in spring and fall.",
+  ],
+  organizationDetails: [
+    "Mixed Metaphors Productions disrupts narratives of erasure through immersive theatre, art installation, and new oral histories in Charlotte, NC.",
+    "They work to challenge Charlotte’s past, celebrate Charlotte’s present, and imagine a future where every Charlottean is valued.",
+  ],
+  welcomeCriteria: [
+    { title: "Artists with purpose", description: "Artists who want their creative practice to move people and shape a more just world." },
+    { title: "Community-minded", description: "People who see culture as a way to build connection, care, and collective power." },
+    { title: "Rooted in place", description: "Creators based in or around Charlotte who are invested in the communities that make this place home." },
+    { title: "Ready to experiment", description: "Artists who are curious, collaborative, and open to trying something new." },
+  ],
+  benefits: [
+    { title: "Studio and meeting space", description: "Shared studio and community meeting space at QC Family Tree in Charlotte’s Enderly Park neighborhood." },
+    { title: "Mentorship and cohort support", description: "Feedback from mentors and fellow residents, with support from QC Family Tree staff." },
+    { title: "Stipend", description: "A $2,500 base stipend, with up to $1,250 more for meeting community engagement, studio practice, and mentorship expectations." },
+    { title: "Professional photos", description: "Headshots and photographic documentation of your residency." },
+  ],
+  themes: [
+    {
+      season: "Spring 2027",
+      title: "Where the World Opens",
+      description: "Follow your curiosity, encounter the unfamiliar, and explore how awe and surprise can open up new ways of seeing. Use your creative practice to share that sense of discovery with others.",
+      schedule: {
+        applicationOpening: "December 16, 2026",
+        applicationClosing: "January 6, 2027",
+        residencyDates: "February 10 – April 23, 2027",
+        showcaseDates: "April 21, 2027, 6–8 p.m.",
+      },
+    },
+    {
+      season: "Fall 2027",
+      title: "Practices of Possibility",
+      description: "Take creative risks and use art to imagine and practice different ways of living together. Explore qualities such as cultural integrity, resourcefulness, and mutuality through your work with the community.",
+    },
+  ],
+  commitments: [
+    { title: "Make new work", description: "Spend at least 10 hours each week making art or developing creative experiences in the studio or on the QC Family Tree campus." },
+    { title: "Engage with neighbors", description: "Lead at least eight hours of community arts activities over the residency. Spend four of those hours at Free Space Studios and plan the other four with your mentor." },
+    { title: "Reflect and learn", description: "Set aside two hours each week for study and reflection. Meet with fellow residents and QC Family Tree staff every other week." },
+    { title: "Share your work", description: "Present your work at a public showcase and contribute to the exhibition. Artists working in performance, sound, or other media can share their process through photographs, journals, or zines." },
+  ],
+  goals: [
+    { title: "Build Community", description: "Create meaningful relationships and shared experiences across difference." },
+    { title: "Celebrate Culture", description: "Honor the stories, traditions, and creative practices that make our communities whole." },
+    { title: "Explore Justice", description: "Ask brave questions and imagine a more equitable future through art." },
+    { title: "Support Innovation", description: "Give artists room to test ideas, take risks, and make something new." },
+  ],
+};
